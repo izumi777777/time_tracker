@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebUI利用時間トラッカー</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .summary-card {
+            transition: all 0.3s ease;
+        }
+        .remaining-time-warning {
+            color: #ef4444; /* red-500 */
+        }
+        .remaining-time-low {
+            color: #f97316; /* orange-500 */
+        }
+        #active-section {
+            display: none; /* Initially hidden */
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-5xl">
+        <header class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-gray-700">WebUI 利用時間トラッカー</h1>
+            <p class="text-gray-500 mt-2">今月の利用時間を記録して、コストを賢く管理しましょう。</p>
+        </header>
+
+        <!-- サマリー表示 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+            <div class="summary-card bg-white p-6 rounded-xl shadow-md text-center">
+                <h2 class="text-lg font-semibold text-gray-500">今月の目標</h2>
+                <p class="text-3xl font-bold text-blue-500 mt-2">50<span class="text-xl ml-1">時間</span></p>
+            </div>
+            <div class="summary-card bg-white p-6 rounded-xl shadow-md text-center">
+                <h2 class="text-lg font-semibold text-gray-500">合計利用時間</h2>
+                <p id="total-usage-time" class="text-3xl font-bold text-green-500 mt-2">0<span class="text-xl">時間</span> 0<span class="text-xl">分</span></p>
+            </div>
+            <div class="summary-card bg-white p-6 rounded-xl shadow-md text-center">
+                <h2 class="text-lg font-semibold text-gray-500">残り時間</h2>
+                <p id="remaining-time" class="text-3xl font-bold text-gray-700 mt-2">50<span class="text-xl">時間</span> 0<span class="text-xl">分</span></p>
+            </div>
+        </div>
+
+        <!-- タイマーコントロール -->
+        <div class="bg-white p-6 rounded-xl shadow-md mb-8">
+            <!-- セッション開始フォーム -->
+            <div id="start-section">
+                <h2 class="text-xl font-bold mb-4">新しいセッションを開始</h2>
+                <div class="flex flex-col sm:flex-row gap-4 items-end">
+                    <div class="w-full sm:flex-grow">
+                        <label for="memo" class="block text-sm font-medium text-gray-600 mb-1">メモ（任意）</label>
+                        <input type="text" id="memo" name="memo" placeholder="例: 沙優の差分生成" class="w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    </div>
+                    <button id="start-btn" class="w-full sm:w-auto bg-green-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 transition-colors">
+                        利用開始
+                    </button>
+                </div>
+            </div>
+            <!-- アクティブセッション表示 -->
+            <div id="active-section">
+                 <h2 class="text-xl font-bold mb-2">利用中のセッション</h2>
+                 <div class="bg-blue-50 p-4 rounded-lg flex flex-col sm:flex-row justify-between items-center gap-4">
+                    <div>
+                        <p class="text-gray-600"><strong>開始時刻:</strong> <span id="active-start-time"></span></p>
+                        <p class="text-gray-600"><strong>メモ:</strong> <span id="active-memo"></span></p>
+                    </div>
+                    <button id="stop-btn" class="w-full sm:w-auto bg-red-500 text-white font-bold py-2 px-6 rounded-lg hover:bg-red-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 transition-colors">
+                        利用終了
+                    </button>
+                 </div>
+            </div>
+        </div>
+
+        <!-- 記録テーブル -->
+        <div class="bg-white rounded-xl shadow-md overflow-hidden">
+            <div class="flex justify-between items-center p-6 pb-2">
+                <h2 class="text-xl font-bold">利用履歴</h2>
+                <button id="export-csv-btn" class="bg-gray-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-500 transition-colors text-sm">
+                    CSVエクスポート
+                </button>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left">
+                    <thead class="bg-gray-50 border-b border-gray-200">
+                        <tr>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider">日付</th>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider">開始</th>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider">終了</th>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider">利用時間</th>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider">メモ</th>
+                            <th scope="col" class="px-6 py-3 font-semibold text-gray-600 uppercase tracking-wider text-right">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="records-table-body" class="divide-y divide-gray-200">
+                        <!-- データはJSで挿入されます -->
+                    </tbody>
+                </table>
+                 <div id="no-records" class="text-center p-8 text-gray-500">
+                    <p>まだ記録がありません。</p>
+                    <p>「利用開始」ボタンを押して最初の記録をつけましょう！</p>
+                </div>
+            </div>
+        </div>
+
+        <footer class="text-center text-sm text-gray-500 mt-8">
+            <p>※ このデータはブラウザ内に保存されます。他のデバイスとは共有されません。</p>
+        </footer>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const GOAL_MINUTES = 50 * 60;
+
+            const startSection = document.getElementById('start-section');
+            const memoInput = document.getElementById('memo');
+            const startBtn = document.getElementById('start-btn');
+
+            const activeSection = document.getElementById('active-section');
+            const activeStartTimeEl = document.getElementById('active-start-time');
+            const activeMemoEl = document.getElementById('active-memo');
+            const stopBtn = document.getElementById('stop-btn');
+            
+            const recordsTableBody = document.getElementById('records-table-body');
+            const noRecordsMessage = document.getElementById('no-records');
+            const exportCsvBtn = document.getElementById('export-csv-btn');
+
+            const totalUsageTimeEl = document.getElementById('total-usage-time');
+            const remainingTimeEl = document.getElementById('remaining-time');
+            
+            let records = JSON.parse(localStorage.getItem('webuiUsageRecords')) || [];
+            let activeSession = JSON.parse(localStorage.getItem('webuiActiveSession')) || null;
+
+            function formatTime(totalMinutes) {
+                if (totalMinutes < 0) totalMinutes = 0;
+                const hours = Math.floor(totalMinutes / 60);
+                const minutes = Math.floor(totalMinutes % 60);
+                return `${hours}<span class="text-xl">時間</span> ${minutes}<span class="text-xl">分</span>`;
+            }
+
+            function updateSummary() {
+                const totalMinutesUsed = records.reduce((sum, record) => sum + record.minutes, 0);
+                const remainingMinutes = GOAL_MINUTES - totalMinutesUsed;
+
+                totalUsageTimeEl.innerHTML = formatTime(totalMinutesUsed);
+                remainingTimeEl.innerHTML = formatTime(remainingMinutes);
+
+                remainingTimeEl.classList.remove('remaining-time-warning', 'remaining-time-low');
+                if (remainingMinutes <= 0) {
+                    remainingTimeEl.classList.add('remaining-time-warning');
+                } else if (remainingMinutes < (10 * 60)) {
+                    remainingTimeEl.classList.add('remaining-time-low');
+                }
+            }
+
+            function renderRecords() {
+                recordsTableBody.innerHTML = '';
+                
+                if (records.length === 0) {
+                    noRecordsMessage.style.display = 'block';
+                    exportCsvBtn.disabled = true;
+                    exportCsvBtn.classList.add('opacity-50', 'cursor-not-allowed');
+
+                } else {
+                    noRecordsMessage.style.display = 'none';
+                    exportCsvBtn.disabled = false;
+                    exportCsvBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                    const sortedRecords = [...records].sort((a, b) => b.id - a.id);
+
+                    sortedRecords.forEach(record => {
+                        const tr = document.createElement('tr');
+                        tr.classList.add('hover:bg-gray-50');
+
+                        const displayMinutes = record.minutes;
+                        const hours = Math.floor(displayMinutes / 60);
+                        const minutes = displayMinutes % 60;
+                        let timeString = '';
+                        if (hours > 0) timeString += `${hours}時間 `;
+                        timeString += `${minutes}分`;
+                        
+                        tr.innerHTML = `
+                            <td class="px-6 py-4 whitespace-nowrap">${record.date}</td>
+                            <td class="px-6 py-4 whitespace-nowrap">${record.startTime}</td>
+                            <td class="px-6 py-4 whitespace-nowrap">${record.endTime}</td>
+                            <td class="px-6 py-4 whitespace-nowrap">${timeString.trim()}</td>
+                            <td class="px-6 py-4 text-gray-600">${record.memo}</td>
+                            <td class="px-6 py-4 whitespace-nowrap text-right">
+                                <button data-id="${record.id}" class="delete-btn text-red-500 hover:text-red-700 font-semibold">削除</button>
+                            </td>
+                        `;
+                        recordsTableBody.appendChild(tr);
+                    });
+                }
+                updateSummary();
+            }
+
+            function saveRecords() {
+                localStorage.setItem('webuiUsageRecords', JSON.stringify(records));
+            }
+            
+            function saveActiveSession() {
+                localStorage.setItem('webuiActiveSession', JSON.stringify(activeSession));
+            }
+
+            function updateUIForSessionState() {
+                if (activeSession) {
+                    startSection.style.display = 'none';
+                    activeSection.style.display = 'block';
+                    const startTime = new Date(activeSession.startTime);
+                    activeStartTimeEl.textContent = startTime.toLocaleTimeString('ja-JP');
+                    activeMemoEl.textContent = activeSession.memo || '（なし）';
+                } else {
+                    startSection.style.display = 'block';
+                    activeSection.style.display = 'none';
+                }
+            }
+
+            function exportToCSV() {
+                if (records.length === 0) {
+                    alert('エクスポートするデータがありません。');
+                    return;
+                }
+
+                const headers = ['日付', '開始時刻', '終了時刻', '利用時間(分)', 'メモ'];
+                const sortedRecords = [...records].sort((a, b) => a.id - b.id);
+                
+                let csvContent = '\uFEFF'; // BOM for Excel compatibility
+                csvContent += headers.join(',') + '\r\n';
+
+                sortedRecords.forEach(record => {
+                    const row = [
+                        record.date,
+                        record.startTime,
+                        record.endTime,
+                        record.minutes,
+                        `"${(record.memo || '').replace(/"/g, '""')}"` // Handle commas and quotes in memo
+                    ];
+                    csvContent += row.join(',') + '\r\n';
+                });
+
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const link = document.createElement('a');
+                if (link.download !== undefined) {
+                    const url = URL.createObjectURL(blob);
+                    const date = new Date().toISOString().split('T')[0];
+                    link.setAttribute('href', url);
+                    link.setAttribute('download', `webui_usage_history_${date}.csv`);
+                    link.style.visibility = 'hidden';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                }
+            }
+            
+            exportCsvBtn.addEventListener('click', exportToCSV);
+
+            startBtn.addEventListener('click', () => {
+                if (activeSession) {
+                    alert('すでに開始されているセッションがあります。');
+                    return;
+                }
+                const now = new Date();
+                activeSession = {
+                    startTime: now.toISOString(),
+                    memo: memoInput.value.trim()
+                };
+                saveActiveSession();
+                updateUIForSessionState();
+                memoInput.value = '';
+            });
+
+            stopBtn.addEventListener('click', () => {
+                if (!activeSession) return;
+                
+                const startTime = new Date(activeSession.startTime);
+                const endTime = new Date();
+                
+                const diffMs = endTime - startTime;
+                const minutes = Math.round(diffMs / 60000);
+
+                if (minutes < 1) {
+                    if (!confirm('利用時間が1分未満です。記録しますか？')) {
+                        activeSession = null;
+                        saveActiveSession();
+                        updateUIForSessionState();
+                        return;
+                    }
+                }
+
+                const newRecord = {
+                    id: Date.now(),
+                    date: startTime.toISOString().split('T')[0],
+                    startTime: startTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
+                    endTime: endTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' }),
+                    minutes: minutes,
+                    memo: activeSession.memo
+                };
+
+                records.push(newRecord);
+                saveRecords();
+                renderRecords();
+
+                activeSession = null;
+                saveActiveSession();
+                updateUIForSessionState();
+            });
+
+            recordsTableBody.addEventListener('click', (e) => {
+                if (e.target.classList.contains('delete-btn')) {
+                    const recordId = parseInt(e.target.dataset.id, 10);
+                     if (confirm('この記録を削除してもよろしいですか？')) {
+                        records = records.filter(record => record.id !== recordId);
+                        saveRecords();
+                        renderRecords();
+                    }
+                }
+            });
+            
+            // Initial render
+            updateUIForSessionState();
+            renderRecords();
+        });
+    </script>
+</body>
+</html>
+
